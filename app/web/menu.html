@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cardápio 3D</title>
+<style>
+  *{box-sizing:border-box}
+  body{font-family:system-ui,sans-serif;background:#0f1115;color:#f2f2f2;margin:0}
+  header{padding:20px 16px 8px;text-align:center}
+  header h1{margin:0 0 4px;font-size:1.7rem}
+  header p{margin:2px 0;color:#b8bcc4}
+  .busca{display:flex;justify-content:center;padding:8px 16px}
+  .busca input{width:min(480px,100%);padding:10px 14px;border-radius:999px;border:1px solid #333;background:#1a1d23;color:#fff}
+  .cats{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;padding:8px 16px}
+  .cats button{padding:8px 14px;border-radius:999px;border:1px solid #333;background:#1a1d23;color:#eee;cursor:pointer}
+  .cats button.on{background:#e8590c;border-color:#e8590c}
+  main{display:grid;grid-template-columns:1fr;gap:16px;padding:16px;max-width:1100px;margin:0 auto}
+  @media(min-width:860px){main{grid-template-columns:380px 1fr}}
+  #viewer{background:#16181d;border-radius:16px;min-height:380px;position:relative;overflow:hidden}
+  #viewer canvas{display:block}
+  #viewer .dica{position:absolute;bottom:10px;left:0;right:0;text-align:center;color:#9aa0aa;font-size:.85rem}
+  .item{background:#1a1d23;border:1px solid #262a31;border-radius:12px;padding:14px;margin-bottom:10px;cursor:pointer}
+  .item:hover{border-color:#e8590c}
+  .item h3{margin:0 0 4px}
+  .item .preco{color:#ffa94d;font-weight:700}
+  .item p{margin:4px 0;color:#b8bcc4;font-size:.92rem}
+  .sel{padding:4px 16px 0;text-align:center;color:#ffa94d;min-height:1.4em}
+</style>
+<script type="importmap">
+{"imports":{
+  "three":"https://unpkg.com/three@0.160.0/build/three.module.js",
+  "three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"
+}}
+</script>
+</head>
+<body>
+<header>
+  <h1 id="nome">Carregando…</h1>
+  <p id="descricao"></p>
+  <p id="contato"></p>
+</header>
+<div class="busca"><input id="busca" type="search" placeholder="Buscar prato…"></div>
+<nav class="cats" id="cats"></nav>
+<div class="sel" id="sel"></div>
+<main>
+  <section>
+    <div id="viewer"><div class="dica">Arraste para girar · role para ampliar</div></div>
+  </section>
+  <section id="lista"></section>
+</main>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const SLUG = "__SLUG__";
+let cena, camera, renderer, controles, grupoAtual = null, itens = [], categoriaAtiva = 0;
+
+function initViewer(){
+  const box = document.getElementById('viewer');
+  cena = new THREE.Scene();
+  cena.background = new THREE.Color(0x16181d);
+  camera = new THREE.PerspectiveCamera(45, box.clientWidth/380, 0.1, 100);
+  camera.position.set(3.2, 2.4, 4.2);
+  renderer = new THREE.WebGLRenderer({antialias:true});
+  renderer.setSize(box.clientWidth, 380);
+  box.appendChild(renderer.domElement);
+  cena.add(new THREE.AmbientLight(0xffffff, 0.7));
+  const luz = new THREE.DirectionalLight(0xffffff, 1.6);
+  luz.position.set(4, 6, 3); cena.add(luz);
+  const prato = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.9, 1.6, 0.12, 48),
+    new THREE.MeshStandardMaterial({color:0xf5f5f5, roughness:0.35})
+  );
+  prato.position.y = -0.75; cena.add(prato);
+  controles = new OrbitControls(camera, renderer.domElement);
+  controles.enableDamping = true; controles.autoRotate = true; controles.autoRotateSpeed = 2.2;
+  controles.minDistance = 2.5; controles.maxDistance = 9;
+  (function loop(){ requestAnimationFrame(loop); controles.update(); renderer.render(cena, camera); })();
+}
+
+function mat(cor, extra={}){ return new THREE.MeshStandardMaterial({color:cor, roughness:0.6, ...extra}); }
+function cilindro(rt, rb, h, cor, y, seg=40){
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), mat(cor));
+  m.position.y = y; return m;
+}
+function esfera(r, cor, x, y, z, sy=1){
+  const m = new THREE.Mesh(new THREE.SphereGeometry(r, 32, 24), mat(cor));
+  m.position.set(x, y, z); m.scale.y = sy; return m;
+}
+function caixa(x, y, z, sx, sy, sz, cor, ry=0){
+  const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), mat(cor));
+  m.position.set(x, y, z); m.rotation.y = ry; return m;
+}
+
+function modeloBurger(g){
+  g.add(cilindro(1.05, 0.95, 0.28, 0xe8a34c, -0.42));            // pão de baixo
+  g.add(cilindro(1.02, 1.02, 0.22, 0x6b3a1e, -0.18));            // carne
+  g.add(caixa(0, 0.02, 0, 1.85, 0.06, 1.85, 0xffb020, 0.6));     // queijo
+  g.add(cilindro(0.95, 0.95, 0.1, 0xd43d2a, 0.14));              // tomate
+  const alface = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.12, 10, 40), mat(0x51b84a));
+  alface.rotation.x = Math.PI/2; alface.position.y = 0.24; g.add(alface);
+  g.add(esfera(1.05, 0xf0b45a, 0, 0.32, 0, 0.62));               // pão de cima
+}
+function modeloPizza(g){
+  g.add(cilindro(1.45, 1.45, 0.09, 0xf3d9a4, -0.35));
+  const borda = new THREE.Mesh(new THREE.TorusGeometry(1.38, 0.11, 12, 48), mat(0xe0aa5e));
+  borda.rotation.x = Math.PI/2; borda.position.y = -0.3; g.add(borda);
+  g.add(cilindro(1.34, 1.34, 0.05, 0xf7c948, -0.28));            // queijo
+  [[-0.6,-0.4],[0.55,-0.55],[0.1,0.35],[-0.45,0.6],[0.7,0.5]].forEach(([x,z])=>{
+    const p = cilindro(0.21, 0.21, 0.05, 0xb3312a, -0.23); p.position.x = x; p.position.z = z; g.add(p);
+  });
+  for(let i=0;i<7;i++){ const a=i/7*Math.PI*2; g.add(caixa(Math.cos(a)*0.9, -0.22, Math.sin(a)*0.9, 0.16, 0.05, 0.1, 0x3f9e4d, a)); }
+}
+function modeloExecutivo(g){
+  g.add(esfera(0.75, 0xffffff, -0.55, -0.3, 0.1, 0.55));         // arroz
+  g.add(esfera(0.5, 0x5b3a24, 0.55, -0.38, -0.35, 0.5));        // feijão
+  g.add(caixa(0.55, -0.28, 0.45, 0.95, 0.18, 0.6, 0x8a4b23, 0.4)); // carne
+  g.add(caixa(-0.6, -0.3, -0.55, 0.5, 0.12, 0.4, 0x66bb4a, 0.2)); // salada
+  g.add(caixa(-0.15, -0.3, 0.6, 0.45, 0.1, 0.3, 0xe2574c, 0.9));  // tomate
+}
+function modeloSobremesa(g){
+  const cone = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.3, 32),
+    mat(0xd99a4e)); cone.rotation.x = Math.PI; cone.position.y = -0.55; g.add(cone);
+  g.add(esfera(0.62, 0xfff3e0, 0, 0.35, 0));                     // bola creme
+  g.add(esfera(0.55, 0x7b4b2a, 0.1, 0.85, 0.05));                // bola chocolate
+  g.add(esfera(0.14, 0xd61f2c, 0.1, 1.3, 0.05));                 // cereja
+}
+function modeloBebida(g){
+  const copo = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.48, 1.7, 32, 1, true),
+    new THREE.MeshStandardMaterial({color:0xffffff, transparent:true, opacity:0.25, roughness:0.1, side:THREE.DoubleSide}));
+  copo.position.y = -0.1; g.add(copo);
+  g.add(cilindro(0.56, 0.44, 1.45, 0xff7b1c, -0.2));             // suco
+  const canudo = cilindro(0.05, 0.05, 1.1, 0xe83e8c, 0.75); canudo.rotation.z = 0.25; canudo.position.x = 0.25; g.add(canudo);
+  g.add(esfera(0.3, 0xffd93b, -0.55, 0.62, 0, 0.35));            // fatia de limão (aprox.)
+}
+const BUILDERS = {burger: modeloBurger, pizza: modeloPizza, executivo: modeloExecutivo,
+                  sobremesa: modeloSobremesa, bebida: modeloBebida};
+
+function mostrar(item){
+  if (grupoAtual) cena.remove(grupoAtual);
+  grupoAtual = new THREE.Group();
+  (BUILDERS[item.tipo_3d] || modeloExecutivo)(grupoAtual);
+  cena.add(grupoAtual);
+  document.getElementById('sel').textContent =
+    `${item.nome} — R$ ${Number(item.preco).toFixed(2).replace('.', ',')}`;
+}
+
+function renderLista(){
+  const lista = document.getElementById('lista');
+  lista.innerHTML = '';
+  itens.filter(i => !categoriaAtiva || i.categoria_id === categoriaAtiva).forEach(i => {
+    const div = document.createElement('div');
+    div.className = 'item';
+    div.innerHTML = `<h3></h3><span class="preco"></span><p class="desc"></p><p class="ing"></p>`;
+    div.querySelector('h3').textContent = i.nome;
+    div.querySelector('.preco').textContent = 'R$ ' + Number(i.preco).toFixed(2).replace('.', ',');
+    div.querySelector('.desc').textContent = i.descricao || '';
+    div.querySelector('.ing').textContent = i.ingredientes ? 'Ingredientes: ' + i.ingredientes : '';
+    div.onclick = () => mostrar(i);
+    lista.appendChild(div);
+  });
+}
+
+async function carregar(busca=''){
+  const r = await fetch(`/api/publico/${SLUG}` + (busca ? `?busca=${encodeURIComponent(busca)}` : ''));
+  if (!r.ok){ document.getElementById('nome').textContent = 'Restaurante não encontrado'; return; }
+  const menu = await r.json();
+  document.getElementById('nome').textContent = menu.restaurante;
+  document.getElementById('descricao').textContent = menu.descricao || '';
+  document.getElementById('contato').textContent =
+    [menu.telefone, menu.endereco].filter(Boolean).join(' · ');
+  itens = menu.itens;
+  const cats = document.getElementById('cats');
+  cats.innerHTML = '';
+  const mk = (id, nome) => {
+    const b = document.createElement('button');
+    b.textContent = nome; if (id === categoriaAtiva) b.className = 'on';
+    b.onclick = () => { categoriaAtiva = id; carregar(document.getElementById('busca').value); };
+    cats.appendChild(b);
+  };
+  mk(0, 'Tudo'); menu.categorias.forEach(c => mk(c.id, c.nome));
+  renderLista();
+  if (itens.length) mostrar(itens[0]);
+}
+
+let timer;
+document.getElementById('busca').addEventListener('input', e => {
+  clearTimeout(timer); timer = setTimeout(() => carregar(e.target.value), 300);
+});
+initViewer();
+carregar();
+</script>
+</body>
+</html>
