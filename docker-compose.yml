@@ -1,0 +1,26 @@
+services:
+  api:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      ENVIRONMENT: prod
+      DATABASE_URL: postgresql+psycopg://cardapio:cardapio@db:5432/cardapio
+      SECRET_KEY: ${SECRET_KEY:?defina SECRET_KEY no ambiente}
+      REDIS_URL: redis://redis:6379/0
+      CORS_ORIGINS: http://localhost:8000
+    depends_on:
+      - db
+      - redis
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: cardapio
+      POSTGRES_PASSWORD: cardapio
+      POSTGRES_DB: cardapio
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+  redis:
+    image: redis:7-alpine
+volumes:
+  pgdata:
