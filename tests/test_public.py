@@ -70,3 +70,16 @@ def test_health_e_ready(client: TestClient) -> None:
     assert client.get("/health").json() == {"status": "ok"}
     r = client.get("/ready")
     assert r.status_code == 200 and r.json()["database"] == "ok"
+
+
+def test_threejs_vendorizado_sem_cdn(client: TestClient, restaurante: dict) -> None:
+    """v1.1: o visualizador 3D não pode depender de CDN externo."""
+    slug = restaurante["dados"]["slug"]
+    pagina = client.get(f"/cardapio/{slug}")
+    assert "unpkg" not in pagina.text
+    assert "/vendor/three.module.js" in pagina.text
+    assert "https://unpkg.com" not in pagina.headers["Content-Security-Policy"]
+    for caminho in ("/vendor/three.module.js", "/vendor/controls/OrbitControls.js"):
+        r = client.get(caminho)
+        assert r.status_code == 200
+        assert "javascript" in r.headers["content-type"]

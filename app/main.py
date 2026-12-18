@@ -11,6 +11,7 @@ from pathlib import Path
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import Response
 
@@ -26,10 +27,11 @@ logger = logging.getLogger("cardapio3d")
 
 WEB_DIR = Path(__file__).parent / "web"
 
-# CSP: a página pública carrega o Three.js de CDN (unpkg) e usa script inline.
+# CSP: tudo é servido da própria origem (Three.js vendorizado em web/vendor/);
+# o script inline da página pública é a única exceção.
 CSP = (
     "default-src 'self'; "
-    "script-src 'self' 'unsafe-inline' https://unpkg.com; "
+    "script-src 'self' 'unsafe-inline'; "
     "style-src 'self' 'unsafe-inline'; "
     "img-src 'self' data:; "
     "connect-src 'self'; "
@@ -67,7 +69,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     yield
 
 
-app = FastAPI(title=settings.app_name, version="1.0.0", lifespan=lifespan)
+app = FastAPI(title=settings.app_name, version="1.1.0", lifespan=lifespan)
 app.add_middleware(SecurityHeadersMiddleware)
 app.add_middleware(
     CORSMiddleware,
@@ -92,6 +94,10 @@ app.include_router(categories.router)
 app.include_router(items.router)
 app.include_router(public.router)
 
+
+
+# Three.js 0.160.0 vendorizado (MIT): o cardápio não depende de CDN externo.
+app.mount("/vendor", StaticFiles(directory=WEB_DIR / "vendor"), name="vendor")
 
 @app.get("/", response_class=HTMLResponse)
 def raiz() -> str:
