@@ -1,8 +1,8 @@
 # RELATORIO DE ENTREGA — Cardápio 3D v1.0.0
 
 Data: 2026-12-16 · Ambiente: VM Linux, Python 3.12.3, venv próprio em `.venv`.
-Metodologia: Superpowers (spec → plano → TDD → verificação) + MUSE ELITE /
-MUSE ENGINEERING STANDARD. **Sem push e sem repositório no GitHub** (regra D4 —
+Metodologia: Superpowers (spec → plano → TDD → verificação) + VOID ELITE /
+VOID ENGINEERING STANDARD. **Sem push e sem repositório no GitHub** (regra D4 —
 publicação é fluxo separado, com aprovação do Marcelo).
 
 ## O que foi construído
